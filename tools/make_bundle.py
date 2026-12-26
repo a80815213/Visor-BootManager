@@ -82,7 +82,7 @@ def main():
             if not os.path.isfile(disk):
                 sys.stderr.write("bundle: missing %s (skipped)\n" % disk)
                 continue
-            add_file(zf, arc, disk, compress=not arc.lower().endswith((".png", ".efi")))
+            add_file(zf, arc, disk, compress=True)
     print("bundle: %s (%d bytes, %d entries)" %
           (out_zip, os.path.getsize(out_zip), len(zipfile.ZipFile(out_zip).namelist())))
     return 0
