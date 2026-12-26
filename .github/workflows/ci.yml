@@ -49,9 +49,10 @@ jobs:
             GNU_EFI_INC="$PWD/gnu-efi-src/inc" \
             CRT0="$PWD/gnu-efi-lib/crt0-efi-x86_64.o" \
             GNU_EFI_LIB="$PWD/gnu-efi-lib"
+          cp -f build/visor-x64-full.zip visor-x64-full.zip
           python3 - <<'PY'
           import zipfile
-          z = zipfile.ZipFile("build/visor-x64-full.zip")
+          z = zipfile.ZipFile("visor-x64-full.zip")
           names = set(z.namelist())
           need = ["EFI/visor/visor_x64.efi", "EFI/BOOT/BOOTX64.EFI",
                   "EFI/visor/boot.conf", "EFI/visor/logo.png",
@@ -82,7 +83,7 @@ jobs:
           name: visor-x64
           path: |
             visor_x64.efi
-            build/visor-x64-full.zip
+            visor-x64-full.zip
           if-no-files-found: error
 
   release:
