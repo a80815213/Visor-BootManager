@@ -1265,6 +1265,23 @@
           "description": "Partition UUID pinning where this entry's files load from. The all-volume search is only a logged fallback.",
           "type": "string"
         },
+        "vdisk": {
+          "x-feature": "core",
+          "x-aliases": ["vhdx"],
+          "description": "Boot a system stored inside a VHDX/VHD virtual disk. The image is exposed to the firmware as a read-only disk and its ESP is mounted; kernel/initrd of this entry are paths inside that ESP. Without kernel= the ESP's boot loader (bootmgfw.efi, shim/grub, systemd-boot, BOOTX64.EFI) is chainloaded.",
+          "$ref": "#/$defs/path"
+        },
+        "parent": {
+          "x-feature": "core",
+          "description": "Parent disk of a differencing VHDX named by vdisk=. Defaults to the parent recorded in the VHDX metadata (looked up next to the child).",
+          "$ref": "#/$defs/path"
+        },
+        "ostype": {
+          "x-feature": "core",
+          "description": "Which boot loader to look for on the VHDX ESP when chainloading: windows, linux or auto.",
+          "type": "string",
+          "enum": ["auto", "windows", "linux"]
+        },
         "color": {
           "x-feature": "gui",
           "description": "Color of this entry's name. Accepts an accent role as well as #RRGGBB.",

@@ -33,6 +33,8 @@ void free_entry_contents(boot_entry_t *e) {
     }
 
     if (e->uuid)          efi_free_pool(e->uuid);
+    if (e->vdisk_path)    efi_free_pool(e->vdisk_path);
+    if (e->vdisk_parent)  efi_free_pool(e->vdisk_parent);
     if (e->snapshots)     free_snapshots(e->snapshots, e->snap_count);
     if (e->luks_key_path) efi_free_pool(e->luks_key_path);
     if (e->luks_cmdline)  efi_free_pool(e->luks_cmdline);
@@ -71,6 +73,9 @@ EFI_STATUS parse_entry(config_t *config, CHAR16 **lines, UINTN *idx,
     CHAR16 *initrd_path = NULL;
     CHAR16 *cmdline = NULL;
     CHAR16 *uuid = NULL;
+    CHAR16 *vdisk_path = NULL;
+    CHAR16 *vdisk_parent = NULL;
+    int vhdx_ostype = 0;
     int type = win_hint ? 1 : 0;
     color_t color; int has_color = 0; int color_role = -1;
     UINT8 sha256_buf[32]; int has_sha256 = 0;
@@ -121,6 +126,22 @@ EFI_STATUS parse_entry(config_t *config, CHAR16 **lines, UINTN *idx,
                 set_char16(&cmdline, efi_strdup(value));
             } else if (efi_strcmp(key, L"uuid") == 0) {
                 set_char16(&uuid, efi_strdup(value));
+            } else if (efi_strcmp(key, L"vdisk") == 0 ||
+                       efi_strcmp(key, L"vhdx") == 0) {
+                set_char16(&vdisk_path, dup_path(value));
+            } else if (efi_strcmp(key, L"parent") == 0) {
+                set_char16(&vdisk_parent, dup_path(value));
+            } else if (efi_strcmp(key, L"ostype") == 0) {
+                if (str_eq_ci(value, L"windows") || str_eq_ci(value, L"win"))
+                    vhdx_ostype = 1;
+                else if (str_eq_ci(value, L"linux"))
+                    vhdx_ostype = 2;
+                else if (str_eq_ci(value, L"auto"))
+                    vhdx_ostype = 0;
+                else {
+                    efi_log(L"WARN: invalid ostype= (windows, linux or auto)");
+                    vhdx_ostype = 0;
+                }
             } else if (efi_strcmp(key, L"color") == 0) {
                 int role = accent_role_from_str(value);
                 if (role >= 0) {
@@ -168,18 +189,24 @@ EFI_STATUS parse_entry(config_t *config, CHAR16 **lines, UINTN *idx,
     }
 
     if (!type && looks_windows(kernel_path)) type = 1;
+    if (!type && vdisk_path && vhdx_ostype == 1) type = 1;
     if (!kernel_encrypted_set) kernel_encrypted = encrypted;
     if (!initrd_encrypted_set) initrd_encrypted = encrypted;
     if (luks && !luks_cmdline && luks_preset)
         luks_cmdline = luks_cmdline_from_preset(luks_preset, luks_key_path);
 
     int entry_added = 0;
-    if (name && kernel_path) {
+    if (name && (kernel_path || vdisk_path)) {
         boot_entry_t *e = config_add_entry(config, name, icon_path, kernel_path,
                                            initrd_path, cmdline, uuid, type,
                                            kernel_encrypted, initrd_encrypted);
         if (e) {
             entry_added = 1;
+            e->vdisk_path = vdisk_path;
+            e->vdisk_parent = vdisk_parent;
+            e->vhdx_ostype = vhdx_ostype;
+            vdisk_path = NULL;
+            vdisk_parent = NULL;
             e->luks = luks;
             e->luks_confirm = luks_confirm;
             e->luks_verbose = luks_verbose;
@@ -205,6 +232,8 @@ EFI_STATUS parse_entry(config_t *config, CHAR16 **lines, UINTN *idx,
         free_char16(&initrd_path);
         free_char16(&cmdline);
         free_char16(&uuid);
+        free_char16(&vdisk_path);
+        free_char16(&vdisk_parent);
     }
     if (luks_key_path) efi_free_pool(luks_key_path);
     if (luks_cmdline) efi_free_pool(luks_cmdline);
@@ -313,6 +342,9 @@ boot_entry_t* config_add_entry(config_t *config,
     entry->luks_preset = NULL;
     entry->decrypt_password = NULL;
     entry->hp_volume = NULL;
+    entry->vdisk_path = NULL;
+    entry->vdisk_parent = NULL;
+    entry->vhdx_ostype = 0;
     entry->next = NULL;
     entry->deployments = NULL;
     entry->deploy_count = 0;

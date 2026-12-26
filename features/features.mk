@@ -217,6 +217,8 @@ CORE_SRC := core/main.c \
             config/config_cmdline.c config/config_keys.c \
             boot/linux_boot.c boot/linux_initrd.c boot/linux_file.c \
             boot/windows_boot.c \
+            vhdx/vhdx_core.c vhdx/vhdx_part.c vhdx/vhdx_efi.c \
+            vhdx/vhdx_blockio.c vhdx/vhdx_boot.c vhdx/vhdx_discover.c \
             text/text_menu.c
 
 # ------------------------------------------------------------- profiles -----

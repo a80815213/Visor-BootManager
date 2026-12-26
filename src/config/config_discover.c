@@ -1,5 +1,6 @@
 /* config_discover.c - automatic entry discovery (feature: autodetect) */
 #include "config_internal.h"
+#include "vhdx.h"
 
 /* Path of the running Visor binary, volume-relative (\EFI\visor\visor_x64.efi).
    Discovery uses it to avoid offering the loader itself back as a boot target. */
@@ -712,6 +713,7 @@ EFI_STATUS detect_entries(config_t *config) {
 
     int bls = bls_detect(config, quick);
     detect_scan_volumes(config, bls, quick);
+    vhdx_scan_entries(config, quick);
     config_exclude_self_entries(config);
 
     if (quick && !config->entry_count) {
@@ -719,6 +721,7 @@ EFI_STATUS detect_entries(config_t *config) {
         efi_start_deferred_drivers();
         bls = bls_detect(config, 0);
         detect_scan_volumes(config, bls, 0);
+        vhdx_scan_entries(config, 0);
         config_exclude_self_entries(config);
     }
 

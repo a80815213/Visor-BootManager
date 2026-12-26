@@ -157,6 +157,14 @@ typedef struct boot_entry {
     UINTN   snap_sel;
 
     EFI_HANDLE hp_volume;
+
+    /* Virtual disk boot (VHDX/VHD): vdisk= names the image, parent= overrides
+     * the parent of a differencing disk, vhdx_ostype is 0 auto / 1 windows /
+     * 2 linux. kernel/initrd of a vdisk entry are paths inside the image's
+     * ESP. */
+    CHAR16 *vdisk_path;
+    CHAR16 *vdisk_parent;
+    int     vhdx_ostype;
 } boot_entry_t;
 
 typedef struct gui_state {

@@ -9,6 +9,7 @@
 #include "crypto.h"
 #include "path_compat.h"
 #include "tcg2.h"
+#include "vhdx.h"
 #include <efi.h>
 #include <efilib.h>
 

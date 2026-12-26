@@ -206,6 +206,10 @@ EFI_STATUS visor_boot(boot_entry_t *entry, EFI_SYSTEM_TABLE *st) {
     EFI_STATUS status;
     UINTN kernel_size = 0;
 
+    /* Entries with vdisk= boot a system stored inside a VHDX/VHD image. */
+    if (entry->vdisk_path && entry->vdisk_path[0])
+        return vhdx_boot_entry(entry, st);
+
     if (visor_windows_bootnext && entry_is_windows(entry)) {
         if (entry->has_sha256)
             efi_log(L"bootnext: entry pins a sha256 - chainloading so the hash is checked");

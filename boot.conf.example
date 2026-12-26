@@ -892,6 +892,24 @@ background=\EFI\visor\backgrounds\default.png
 #        luks_verbose = 1                      (optional - drop quiet/splash from
 #                                               this entry's cmdline, see below;
 #                                               alias: luks_show_prompt)
+#        vdisk     = \vhdx\win11.vhdx           (optional - boot a system stored
+#                                               inside a VHDX/VHD image; alias:
+#                                               vhdx. The image is exposed to the
+#                                               firmware as a read-only disk and
+#                                               its ESP is mounted. Without
+#                                               kernel= the ESP boot loader
+#                                               (bootmgfw.efi, shim/grub,
+#                                               systemd-boot, BOOTX64.EFI) is
+#                                               chainloaded; with kernel=/initrd=
+#                                               those paths are read from inside
+#                                               the image and the kernel is
+#                                               started as an EFI stub)
+#        parent    = \vhdx\win11-base.vhdx     (optional - parent of a
+#                                               differencing vdisk; default is
+#                                               the parent recorded in the VHDX)
+#        ostype    = windows                   (optional - windows, linux or auto;
+#                                               picks the loader search order on
+#                                               the VHDX ESP when chainloading)
 #    }
 #
 #  About luks=1 and wrong passphrases: Visor cannot verify the passphrase - it
@@ -936,6 +954,35 @@ background=\EFI\visor\backgrounds\default.png
 #    kernel  = \vmlinuz-linux
 #    initrd  = \initramfs-linux.img
 #    cmdline = "root=PARTUUID=CHANGE-ME-TO-YOUR-ROOT-PARTUUID......"
+#}
+
+# VHDX / VHD virtual disk example - boot a system that lives inside an image.
+# The image can sit on any firmware-readable volume (\vhdx\, \V-SYSTEM\,
+# \images\, ...) and is scanned automatically when boot.conf has no entries.
+# Without kernel=, the boot loader on the image's own ESP is chainloaded:
+#   * Windows: \EFI\Microsoft\Boot\bootmgfw.efi (its BCD inside the VHDX is used)
+#   * Linux:   \EFI\BOOT\BOOTX64.EFI, shim/grub, systemd-boot, ...
+# A differencing disk only needs vdisk=; its parent is taken from the VHDX
+# metadata (parent= overrides it).
+#entry {
+#    name   = "Windows 11 (VHDX)"
+#    vdisk  = \vhdx\win11.vhdx
+#    ostype = windows
+#}
+
+# VHDX with a Linux EFI-stub kernel: kernel/initrd/cmdline refer to files
+# inside the image's ESP. Visor appends root=PARTUUID=<root partition of the
+# VHDX> when the cmdline has no root=, and vhdxroot=PARTUUID=<host
+# partition>:<image path> when it has no vhdxroot= - the latter is read by the
+# vhdx-nbd initramfs hook (see the vhdx-boot project) to remap the image after
+# ExitBootServices. Install that hook in the image's initramfs for Linux.
+#entry {
+#    name    = "Ubuntu 24.04 (VHDX)"
+#    vdisk   = \vhdx\ubuntu.vhdx
+#    ostype  = linux
+#    kernel  = \vmlinuz
+#    initrd  = \initrd.img
+#    cmdline = "ro quiet splash"
 #}
 
 # Encrypted boot artifact example. Create the files with:
