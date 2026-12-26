@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 
-REPO="${VISOR_REPO:-https://github.com/IO-ZetZor/Visor-BootManager}"
+REPO="${VISOR_REPO:-https://github.com/a80815213/Visor-BootManager}"
 SRC="${VISOR_SRC:-${XDG_CACHE_HOME:-$HOME/.cache}/visor/source}"
 
 say()  { printf '\033[1;34m::\033[0m %s\n' "$*"; }

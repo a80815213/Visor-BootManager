@@ -38,6 +38,10 @@ These features are included in the `full` build profile.
 - Can decrypt kernels and initrds encrypted with `visor encrypt`. With a
   compatible initramfs, Visor can pass the same password along as a keyfile
   to unlock a LUKS root volume.
+- Boots operating systems stored inside VHDX/VHD images (fixed, dynamic, and
+  differencing disks, GPT or MBR) natively: Visor exposes the image as a
+  read-only virtual block device and chainloads Windows Boot Manager or a
+  Linux EFI-stub kernel from it. See [docs/vhdx.md](docs/vhdx.md).
 
 ## Install
 
@@ -80,13 +84,13 @@ The script installs the build tools for your distro, then downloads and builds
 Visor and copies it to your EFI System Partition (ESP).
 
 ```sh
-sh -c "$(curl -fsSL https://raw.githubusercontent.com/IO-ZetZor/Visor-BootManager/main/get.sh)"
+sh -c "$(curl -fsSL https://raw.githubusercontent.com/a80815213/Visor-BootManager/main/get.sh)"
 ```
 
 You can also use `wget`.
 
 ```sh
-sh -c "$(wget -qO- https://raw.githubusercontent.com/IO-ZetZor/Visor-BootManager/main/get.sh)"
+sh -c "$(wget -qO- https://raw.githubusercontent.com/a80815213/Visor-BootManager/main/get.sh)"
 ```
 
 Run it as your normal user. The script asks for `sudo` when it needs to

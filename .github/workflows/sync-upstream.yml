@@ -1,0 +1,74 @@
+name: sync-upstream
+
+# Keeps this fork up to date with IO-ZetZor/Visor-BootManager.
+# Upstream changes are merged into main on a schedule (or on demand); if a
+# merge conflict touches VHDX code, our side wins (-X ours) so the fork keeps
+# its VHDX support while still receiving every non-conflicting upstream commit.
+# A build is then dispatched so breakage is caught immediately.
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+    inputs:
+      merge_strategy:
+        description: "Conflict resolution when merging upstream/main"
+        required: false
+        default: "ours"
+        type: choice
+        options:
+          - ours
+          - fail
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Merge upstream main
+        id: merge
+        run: |
+          git remote add upstream https://github.com/IO-ZetZor/Visor-BootManager.git
+          git fetch --no-tags upstream main
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Already up to date with upstream."
+            exit 0
+          fi
+          if git merge --no-edit upstream/main; then
+            echo "Merged cleanly."
+          else
+            git merge --abort
+            if [ "${{ inputs.merge_strategy || 'ours' }}" = "fail" ]; then
+              echo "Merge conflict with upstream/main; aborting (merge_strategy=fail)." >&2
+              exit 1
+            fi
+            echo "Conflict detected; merging with -X ours to keep VHDX changes."
+            git merge --no-edit -X ours upstream/main
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          git log --oneline -3
+
+      - name: Push merged main
+        if: steps.merge.outputs.changed == 'true'
+        run: git push origin HEAD:main
+
+      - name: Trigger build
+        if: steps.merge.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --ref main
