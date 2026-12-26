@@ -1,5 +1,6 @@
 /* config_util.c - string, colour and file helpers shared by the config units */
 #include "config_internal.h"
+#include "embedded_res.h"
 
 CHAR16* trim(CHAR16 *s) {
     while (*s == ' ' || *s == '\t') s++;
@@ -290,7 +291,23 @@ int wcs16casecmp(CHAR16 *a, CHAR16 *b) {
 
 CHAR16* read_text_file(CHAR16 *path) {
     efi_file_t *file = efi_fopen(path);
-    if (!file) return NULL;
+    if (!file) {
+        /* No file on any volume: fall back to a text resource embedded in Visor. */
+        UINTN size = 0;
+        UINT8 *raw = (UINT8 *)embedded_res_copy(path, &size);
+        if (!raw) return NULL;
+        if (size > CONFIG_TEXT_MAX) { efi_free_pool(raw); return NULL; }
+        UINTN off = 0;
+        if (size >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF) off = 3;
+        CHAR16 *out = efi_allocate_pool((size - off + 1) * sizeof(CHAR16));
+        if (!out) { efi_free_pool(raw); return NULL; }
+        for (UINTN i = off; i < size; i++) out[i - off] = (CHAR16)raw[i];
+        out[size - off] = 0;
+        efi_free_pool(raw);
+        efi_log(L"res: using embedded text");
+        efi_log(path);
+        return out;
+    }
 
     UINT64 size = efi_file_size(file->handle);
 

@@ -45,6 +45,21 @@ These features are included in the `full` build profile.
 
 ## Install
 
+### Prebuilt release (single file or full bundle)
+
+Every release on this fork publishes two downloads:
+
+- **`visor_x64.efi`** - self-contained. The default `boot.conf`, logo, default
+  background, icons and all EfiFs x86_64 filesystem drivers are embedded in
+  the binary, so copying this one file to `\EFI\visor\visor_x64.efi` is
+  enough for the full menu look and filesystem support.
+- **`visor-x64-full.zip`** - the complete ESP tree (binary, `boot.conf`,
+  schema, logo, all wallpapers, icons and EfiFs drivers); extract it at the
+  root of the ESP.
+
+Files on the ESP always override the embedded copies. See
+[docs/bundle.md](docs/bundle.md) for details.
+
 ### Requirements
 
 - An **x86_64**, **AArch64**, or **RISC-V 64-bit (RV64GC)** UEFI system

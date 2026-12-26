@@ -43,6 +43,30 @@ jobs:
             GNU_EFI_LIB="$PWD/gnu-efi-lib"
           ls -l visor_x64.efi
 
+      - name: Build full bundle (EFI + conf + assets + drivers)
+        run: |
+          make bundle PROFILE=full \
+            GNU_EFI_INC="$PWD/gnu-efi-src/inc" \
+            CRT0="$PWD/gnu-efi-lib/crt0-efi-x86_64.o" \
+            GNU_EFI_LIB="$PWD/gnu-efi-lib"
+          python3 - <<'PY'
+          import zipfile
+          z = zipfile.ZipFile("build/visor-x64-full.zip")
+          names = set(z.namelist())
+          need = ["EFI/visor/visor_x64.efi", "EFI/BOOT/BOOTX64.EFI",
+                  "EFI/visor/boot.conf", "EFI/visor/logo.png",
+                  "EFI/visor/backgrounds/default.png", "EFI/visor/icons/arch.png",
+                  "EFI/visor/drivers/ext2_x64.efi", "EFI/visor/drivers/ntfs_x64.efi"]
+          missing = [n for n in need if n not in names]
+          assert not missing, missing
+          efi = open("visor_x64.efi", "rb").read()
+          for marker in (b"\\EFI\\visor\\drivers\\ext2_x64.efi",
+                         b"\\EFI\\visor\\logo.png",
+                         b"\\EFI\\visor\\backgrounds\\default.png"):
+              assert marker in efi, marker
+          print("bundle ok:", len(names), "entries; embedded resources present")
+          PY
+
       - name: VHDX host unit tests
         run: |
           mkdir -p build/fixtures
@@ -52,11 +76,13 @@ jobs:
           python3 tests/vhdx/make_fixtures.py build/fixtures
           ./build/vhdx_test build/fixtures
 
-      - name: Upload artifact
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: visor_x64-efi
-          path: visor_x64.efi
+          name: visor-x64
+          path: |
+            visor_x64.efi
+            build/visor-x64-full.zip
           if-no-files-found: error
 
   release:
@@ -69,16 +95,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download built EFI
+      - name: Download built artifacts
         uses: actions/download-artifact@v4
         with:
-          name: visor_x64-efi
+          name: visor-x64
           path: dist
 
       - name: Checksums
         run: |
           cd dist
-          sha256sum visor_x64.efi > SHA256SUMS.txt
+          sha256sum visor_x64.efi visor-x64-full.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Publish release
@@ -86,5 +112,6 @@ jobs:
         with:
           files: |
             dist/visor_x64.efi
+            dist/visor-x64-full.zip
             dist/SHA256SUMS.txt
           generate_release_notes: true

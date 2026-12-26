@@ -194,7 +194,7 @@ FONT_PX ?= 128
 
 .PHONY: all clean install bakefont check-env check-reloc check-keys \
         check-features list-features list-all-features list-all-features-deps \
-        FORCE
+        bundle FORCE
 
 all: check-env $(TARGET)
 
@@ -316,6 +316,23 @@ $(GEN_OBJ): $(GEN_C) $(GEN_H)
 	$(CC) $(EFI_CFLAGS) -I $(GNU_EFI_INC) -I $(GNU_EFI_INC)/$(ARCH) \
 	      -c $(GEN_C) -o $@
 
+# Resources embedded into the EFI image (boot.conf, logo, default background,
+# icons, EfiFs drivers). See tools/embed_resources.py.
+EMBED_C   = $(GEN_DIR)/embedded_res.c
+EMBED_OBJ = $(OBJDIR)/embedded_res_gen.o
+
+$(EMBED_C): FORCE
+	@mkdir -p $(GEN_DIR)
+	@python3 tools/embed_resources.py $(EMBED_C).tmp --quiet \
+	  || { rm -f $(EMBED_C).tmp; exit 1; }
+	@cmp -s $(EMBED_C).tmp $(EMBED_C) 2>/dev/null && rm -f $(EMBED_C).tmp \
+	  || { mv -f $(EMBED_C).tmp $(EMBED_C); echo "gen: $(EMBED_C)"; }
+
+$(EMBED_OBJ): $(EMBED_C) $(GEN_H)
+	@mkdir -p $(@D)
+	$(CC) $(EFI_CFLAGS) -I $(GNU_EFI_INC) -I $(GNU_EFI_INC)/$(ARCH) \
+	      -c $(EMBED_C) -o $@
+
 bakefont:
 	python3 tools/bake_font.py "$(FONT)" $(FONT_PX) jetbrains $(SRC_DIR)/gui/font_jetbrains.c
 
@@ -348,9 +365,9 @@ $(EARLY_START_OBJ): $(EARLY_START_SRC) $(if $(filter x86_64,$(ARCH)),$(EARLY_DIA
 	$(CC) $(ARCH_CFLAGS) -c -DVISOR_EARLY_DIAG=$(EARLY_DIAG) $< -o $@
 endif
 
-$(TARGET): $(OBJS) $(GEN_OBJ) $(SBAT_OBJ) $(EARLY_START_OBJ)
+$(TARGET): $(OBJS) $(GEN_OBJ) $(EMBED_OBJ) $(SBAT_OBJ) $(EARLY_START_OBJ)
 	@mkdir -p $(OBJDIR)
-	$(CC) $(ARCH_CFLAGS) $(EFI_LDFLAGS) -o $(OBJDIR)/visor.so $(EARLY_START_OBJ) $(EFI_CRT0) $(OBJS) $(GEN_OBJ) $(SBAT_OBJ) $(EFI_LDLIBS)
+	$(CC) $(ARCH_CFLAGS) $(EFI_LDFLAGS) -o $(OBJDIR)/visor.so $(EARLY_START_OBJ) $(EFI_CRT0) $(OBJS) $(GEN_OBJ) $(EMBED_OBJ) $(SBAT_OBJ) $(EFI_LDLIBS)
 	$(OBJCOPY) -j .text -j .sdata -j .data -j .rodata -j .dynamic \
 		   -j .dynsym  -j .dynstr -j .rel* -j .rela* -j .reloc -j .sbat \
 		   $(EFI_OBJCOPY) $(OBJDIR)/visor.so $(TARGET)
@@ -370,6 +387,11 @@ $(OBJDIR)/%.o: $(SRC_DIR)/%.c
 	      -c $< -o $@
 
 -include $(OBJS:.o=.d)
+
+# Complete distribution zip: binary + config + assets + EfiFs drivers in ESP
+# layout. Run after building; x86_64 only.
+bundle: $(TARGET)
+	python3 tools/make_bundle.py $(TARGET) $(BUILD_DIR)/visor-x64-full.zip
 
 clean:
 	rm -f $(OBJS) $(OBJS:.o=.d) $(TARGET) visor_x64.efi visor_aa64.efi visor_riscv64.efi

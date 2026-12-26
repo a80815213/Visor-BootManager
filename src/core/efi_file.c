@@ -1,5 +1,6 @@
 /* efi_file.c - file open/read/rename and whole-file loading */
 #include "efi_helpers_internal.h"
+#include "embedded_res.h"
 
 typedef struct {
     EFI_HANDLE *volumes;
@@ -345,7 +346,23 @@ static efi_file_buffer_t* efi_read_open_file(efi_file_t *file) {
 }
 
 efi_file_buffer_t* efi_load_file_uuid(CHAR16 *path, CHAR16 *uuid) {
-    return efi_read_open_file(efi_fopen_uuid(path, uuid));
+    efi_file_t *file = efi_fopen_uuid(path, uuid);
+    if (file) return efi_read_open_file(file);
+    /* No file on any volume: fall back to a resource embedded in Visor. */
+    if (!uuid && path) {
+        UINTN size = 0;
+        void *data = embedded_res_copy(path, &size);
+        if (data) {
+            efi_file_buffer_t *buf = efi_allocate_pool(sizeof(efi_file_buffer_t));
+            if (!buf) { efi_free_pool(data); return NULL; }
+            buf->data = data;
+            buf->size = size;
+            efi_log(L"res: using embedded resource");
+            efi_log(path);
+            return buf;
+        }
+    }
+    return NULL;
 }
 
 efi_file_buffer_t* efi_load_file(CHAR16 *path) {

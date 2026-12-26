@@ -1,10 +1,36 @@
 /* efi_fsdrv.c - deferred filesystem driver loading and block probing */
 #include "efi_helpers_internal.h"
+#include "embedded_res.h"
 
-#define MAX_DEFERRED_DRIVERS 8
+#define MAX_DEFERRED_DRIVERS 24
 static EFI_HANDLE g_deferred_drivers[MAX_DEFERRED_DRIVERS];
 static int g_deferred_count;
 static int g_deferred_started;
+
+/* File names of drivers loaded from \EFI\visor\drivers, so embedded copies
+ * of the same driver are not loaded twice. */
+static CHAR16 g_disk_driver_names[MAX_DEFERRED_DRIVERS][64];
+static int g_disk_driver_count;
+
+static int driver_name_on_disk(const char *res_path) {
+    const char *base = res_path;
+    for (const char *p = res_path; *p; p++)
+        if (*p == '\\' || *p == '/') base = p + 1;
+    for (int i = 0; i < g_disk_driver_count; i++) {
+        const CHAR16 *n = g_disk_driver_names[i];
+        const char *b = base;
+        int k = 0;
+        while (*b && n[k]) {
+            char ca = *b++;
+            CHAR16 cb = n[k++];
+            if (ca >= 'A' && ca <= 'Z') ca = (char)(ca + 32);
+            if (cb >= L'A' && cb <= L'Z') cb = (CHAR16)(cb + 32);
+            if ((CHAR16)(UINT8)ca != cb) break;
+        }
+        if (!*b && !n[k]) return 1;
+    }
+    return 0;
+}
 
 int efi_fs_drivers_deferred(void) {
     return g_deferred_count > 0 && !g_deferred_started;
@@ -173,45 +199,81 @@ void efi_start_deferred_drivers(void) {
 }
 
 void efi_load_fs_drivers(void) {
-    EFI_FILE_PROTOCOL *root = efi_boot_volume_root();
-    if (!root) return;
-
-    EFI_FILE_PROTOCOL *dir = efi_open_dir(root, L"\\EFI\\visor\\drivers");
-    if (!dir) { root->Close(root); return; }
-
     int sb = efi_secure_boot_enabled();
-    CHAR16 name[128];
-    int is_dir;
-    while (efi_read_dirent(dir, name, 128, &is_dir)) {
-        if (is_dir || !has_efi_suffix(name)) continue;
+    EFI_FILE_PROTOCOL *root = efi_boot_volume_root();
+    if (root) {
+        EFI_FILE_PROTOCOL *dir = efi_open_dir(root, L"\\EFI\\visor\\drivers");
+        if (dir) {
+            CHAR16 name[128];
+            int is_dir;
+            while (efi_read_dirent(dir, name, 128, &is_dir)) {
+                if (is_dir || !has_efi_suffix(name)) continue;
 
-        CHAR16 path[256];
-        SPrint(path, sizeof(path), L"\\EFI\\visor\\drivers\\%s", name);
+                CHAR16 path[256];
+                SPrint(path, sizeof(path), L"\\EFI\\visor\\drivers\\%s", name);
 
-        efi_file_buffer_t *buf = efi_load_file_from_root(root, path, NULL);
-        if (!buf) continue;
-        if (buf->data && buf->size) {
-            if (sb && efi_shim_verify(buf->data, buf->size) == 0) {
-                efi_log(L"WARN: driver rejected by SHIM_LOCK - skipping");
-            } else {
-                EFI_HANDLE drv = NULL;
-                if (!EFI_ERROR(BS->LoadImage(FALSE, IH, NULL, buf->data, buf->size, &drv)) && drv) {
-                    if (g_deferred_count < MAX_DEFERRED_DRIVERS)
-                        g_deferred_drivers[g_deferred_count++] = drv;
-                    else
-                        BS->UnloadImage(drv);
+                efi_file_buffer_t *buf = efi_load_file_from_root(root, path, NULL);
+                if (!buf) continue;
+                if (buf->data && buf->size) {
+                    if (sb && efi_shim_verify(buf->data, buf->size) == 0) {
+                        efi_log(L"WARN: driver rejected by SHIM_LOCK - skipping");
+                    } else {
+                        EFI_HANDLE drv = NULL;
+                        if (!EFI_ERROR(BS->LoadImage(FALSE, IH, NULL, buf->data, buf->size, &drv)) && drv) {
+                            if (g_deferred_count < MAX_DEFERRED_DRIVERS) {
+                                g_deferred_drivers[g_deferred_count++] = drv;
+                                if (g_disk_driver_count < MAX_DEFERRED_DRIVERS) {
+                                    UINTN k = 0;
+                                    for (; name[k] && k < 63; k++)
+                                        g_disk_driver_names[g_disk_driver_count][k] = name[k];
+                                    g_disk_driver_names[g_disk_driver_count][k] = 0;
+                                    g_disk_driver_count++;
+                                }
+                            } else {
+                                BS->UnloadImage(drv);
+                            }
+                        }
+                    }
+                    efi_free_pool(buf->data);
                 }
+                efi_free_pool(buf);
             }
-            efi_free_pool(buf->data);
+            dir->Close(dir);
         }
-        efi_free_pool(buf);
+        root->Close(root);
     }
-    dir->Close(dir);
-    root->Close(root);
+
+    /* Fill any gaps from the drivers embedded in Visor (single-file install). */
+    int embedded = 0;
+    for (int i = 0; i < g_embedded_res_count; i++) {
+        const embedded_res_t *r = &g_embedded_resources[i];
+        if (!r->is_driver || !r->data || !r->size) continue;
+        if (driver_name_on_disk(r->path)) continue;
+        if (sb && efi_shim_verify((void *)r->data, r->size) == 0) {
+            efi_log(L"WARN: embedded driver rejected by SHIM_LOCK - skipping");
+            continue;
+        }
+        EFI_HANDLE drv = NULL;
+        if (!EFI_ERROR(BS->LoadImage(FALSE, IH, NULL, (void *)r->data, r->size, &drv)) && drv) {
+            if (g_deferred_count < MAX_DEFERRED_DRIVERS) {
+                g_deferred_drivers[g_deferred_count++] = drv;
+                embedded++;
+            } else {
+                BS->UnloadImage(drv);
+            }
+        } else {
+            efi_log(L"WARN: embedded driver LoadImage failed");
+        }
+    }
+    if (embedded) {
+        CHAR16 msg[80];
+        SPrint(msg, sizeof(msg), L"drivers: loaded %d embedded driver(s)", embedded);
+        efi_log(msg);
+    }
 
     if (g_deferred_count == 0) { efi_log(L"drivers: none loaded"); return; }
 
-    CHAR16 msg[64];
+    CHAR16 msg[80];
     SPrint(msg, sizeof(msg), L"drivers: loaded %d (deferred start)", g_deferred_count);
     efi_log(msg);
 }
