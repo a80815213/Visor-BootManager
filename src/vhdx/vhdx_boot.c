@@ -346,13 +346,14 @@ static EFI_STATUS vhdx_boot_kernel(boot_entry_t *entry, vhdx_efi_file_t *vf,
 
     int sb = efi_secure_boot_enabled();
     int shim = efi_shim_verify(kdata, ksize);
-    if (sb && shim == 0) {
+    if (shim == 0) {
         efi_log(L"ERROR: vhdx: SHIM_LOCK verification failed - refusing to boot");
         efi_print(L"Secure Boot: image verification failed\r\n");
         efi_free_pool(kernel->data);
         efi_free_pool(kernel);
         return EFI_SECURITY_VIOLATION;
     }
+    if (shim == 1) efi_log(L"secure: image verified via SHIM_LOCK");
 
     CHAR16 *cmdline = NULL;
     int cmdline_owned = 0;
@@ -424,6 +425,15 @@ static EFI_STATUS vhdx_boot_kernel(boot_entry_t *entry, vhdx_efi_file_t *vf,
         status = EFI_UNSUPPORTED;
         goto cleanup;
     }
+
+#if defined(__x86_64__)
+    if (sb && shim != 1) {
+        efi_log(L"ERROR: vhdx: Secure Boot on but kernel inside VHDX is unverifiable - refusing");
+        efi_print(L"Secure Boot: refusing unverified kernel\r\n");
+        status = EFI_SECURITY_VIOLATION;
+        goto cleanup;
+    }
+#endif
 
     { CHAR16 d[192]; SPrint(d, sizeof(d), L"vhdx: cmdline=[%s]",
                             cmdline ? cmdline : L""); efi_log(d); }
